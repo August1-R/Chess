@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Bitboard Chess Editor</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; flex-direction: column; align-items: center; background-color: #2c3e50; color: white; }
+        h2 { margin-top: 20px; }
+        
+        /* La Grille Échiquier */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(8, 60px);
+            grid-template-rows: repeat(8, 60px);
+            border: 5px solid #4a3826;
+            margin-bottom: 20px;
+        }
+
+        .cell {
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            user-select: none;
+            position: relative;
+        }
+
+        /* Couleurs de l'échiquier */
+        .cell.light { background-color: #f0d9b5; color: #b58863; }
+        .cell.dark { background-color: #b58863; color: #f0d9b5; }
+
+        /* Effet de survol */
+        .cell:hover { filter: brightness(1.1); }
+        
+        /* État sélectionné (Pièce présente / Bit à 1) */
+        .cell.active {
+            box-shadow: inset 0 0 0 4px #28a745; /* Bordure verte interne */
+            color: #155724;
+        }
+        /* Petit indicateur visuel pour le bit actif */
+        .cell.active::after {
+            content: '';
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background-color: #28a745;
+            border-radius: 50%;
+            opacity: 0.8;
+        }
+
+        /* Zone de résultats */
+        .output-container {
+            background: #ecf0f1;
+            padding: 20px;
+            border-radius: 8px;
+            color: #333;
+            width: 90%;
+            max-width: 700px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .output-row { margin-bottom: 15px; }
+        label { font-weight: bold; display: block; margin-bottom: 5px; font-size: 0.9em; text-transform: uppercase; color: #555; }
+        
+        input { 
+            width: 100%; 
+            padding: 10px; 
+            font-family: 'Courier New', monospace; 
+            font-size: 14px; 
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background: #fff;
+            color: #333;
+            letter-spacing: 1px;
+        }
+        
+        .btn-reset {
+            width: 100%;
+            padding: 12px;
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        .btn-reset:hover { background-color: #c0392b; }
+
+        .helper-text { font-size: 12px; color: #666; margin-top: 4px; }
+    </style>
+</head>
+<body>
+
+    <h2>Éditeur Bitboard (A1-H8)</h2>
+
+    <div class="grid" id="grid"></div>
+
+    <div class="output-container">
+        <div class="output-row">
+            <label>Hexadécimal (Uint64)</label>
+            <input type="text" id="hexOutput" readonly value="0x0000000000000000">
+        </div>
+        <div class="output-row">
+            <label>Binaire (MSB ... LSB)</label>
+            <input type="text" id="binOutput" readonly value="0000000000000000000000000000000000000000000000000000000000000000">
+            <div class="helper-text">Bit 63 (H8) à gauche, Bit 0 (A1) à droite</div>
+        </div>
+        <button class="btn-reset" onclick="resetGrid()">Réinitialiser le plateau</button>
+    </div>
+
+    <script>
+        const gridElement = document.getElementById('grid');
+        let bitmask = 0n;
+        const files = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+        // Génération de l'échiquier
+        // Pour l'affichage visuel, on commence par le Rang 8 (Haut) jusqu'au Rang 1 (Bas)
+        for (let rank = 7; rank >= 0; rank--) {
+            for (let file = 0; file < 8; file++) {
+                
+                // Calcul de l'index du bit (0 à 63)
+                // Formule standard : rank * 8 + file
+                // A1 = 0, B1 = 1 ... H8 = 63
+                const bitIndex = rank * 8 + file;
+                const squareName = files[file] + (rank + 1);
+
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                
+                // Détermination de la couleur de la case (Noir/Blanc)
+                const isLightSquare = (rank + file) % 2 !== 0;
+                cell.classList.add(isLightSquare ? 'light' : 'dark');
+
+                cell.innerText = squareName;
+                cell.onclick = () => toggleBit(bitIndex, cell);
+                
+                gridElement.appendChild(cell);
+            }
+        }
+
+        function toggleBit(index, element) {
+            const bitValue = 1n << BigInt(index);
+
+            if ((bitmask & bitValue) === bitValue) {
+                bitmask ^= bitValue; // Enlever
+                element.classList.remove('active');
+            } else {
+                bitmask |= bitValue; // Ajouter
+                element.classList.add('active');
+            }
+            updateOutputs();
+        }
+
+        function updateOutputs() {
+            // Hexadécimal avec padding 16 caractères (64 bits / 4)
+            let hex = bitmask.toString(16).toUpperCase();
+            hex = hex.padStart(16, '0');
+            document.getElementById('hexOutput').value = '0x' + hex;
+            
+            // Binaire avec padding 64 caractères
+            let bin = bitmask.toString(2);
+            bin = bin.padStart(64, '0');
+            document.getElementById('binOutput').value = bin;
+        }
+
+        function resetGrid() {
+            bitmask = 0n;
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(c => c.classList.remove('active'));
+            updateOutputs();
+        }
+    </script>
+
+</body>
+</html>
